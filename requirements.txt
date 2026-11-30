@@ -1,0 +1,12 @@
+streamlit
+pandas
+numpy
+openpyxl
+scikit-learn
+torch
+matplotlib
+seaborn
+joblib
+scikit-fuzzy
+scipy
+networkx
