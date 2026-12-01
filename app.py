@@ -1,5 +1,7 @@
 import os
 import json
+import joblib
+import numpy as np
 import streamlit as st
 import pandas as pd
 import seaborn as sns
@@ -8,6 +10,8 @@ import matplotlib.pyplot as plt
 st.set_page_config(page_title="Building Energy Efficiency AI - Kelompok 8", layout="wide")
 st.title("🏢 Intelligent Building Energy Efficiency System")
 st.caption("Hybrid AI: GA + PSO + Multi-Output MLP + Fuzzy Logic | Kelompok 8 - ITK")
+
+res_dir = "result" if os.path.exists("result") else "results"
 
 tabs = st.tabs([
     "1. Overview",
@@ -53,7 +57,6 @@ with tabs[1]:
 
 with tabs[2]:
     st.subheader("Genetic Algorithm (GA) — Feature Selection")
-    res_dir = "results" if os.path.exists("results/ga_results.json") else "result"
     json_path = f"{res_dir}/ga_results.json"
     img_path = f"{res_dir}/ga_convergence.png"
 
@@ -81,14 +84,122 @@ with tabs[2]:
             if os.path.exists(img_path):
                 st.image(img_path, width="stretch")
     else:
-        st.info("Unggah `ga_results.json` dan `ga_convergence.png` ke folder `result/` atau `results/` di repository.")
+        st.info("Unggah `ga_results.json` dan `ga_convergence.png` ke folder `result/` di repository.")
 
-for idx, name in enumerate([
-    "PSO Hyperparameter Optimization (Minggu 14)",
-    "Multi-Output MLP Architecture & Curves (Minggu 14)",
-    "Fuzzy Inference System (Minggu 15)",
-    "Simulasi Prediksi & Keputusan Efisiensi (Minggu 14–15)",
-    "Perbandingan 4 Model Eksperimen (Minggu 14)"
-], start=3):
-    with tabs[idx]:
-        st.info(f"Modul **{name}** sedang dalam tahap pengembangan sesuai jadwal milestone.")
+pso_json_path = f"{res_dir}/pso_mlp_results.json"
+pso_data = None
+if os.path.exists(pso_json_path):
+    with open(pso_json_path, "r") as f:
+        pso_data = json.load(f)
+
+with tabs[3]:
+    st.subheader("Particle Swarm Optimization (PSO) — Hyperparameter Tuning")
+    if pso_data:
+        hp = pso_data["best_hyperparams"]
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Hidden Layer 1", f"{hp['hidden_layer_1']} Neuron")
+        c2.metric("Hidden Layer 2", f"{hp['hidden_layer_2']} Neuron")
+        c3.metric("Learning Rate (Adam)", f"{hp['learning_rate']:.5f}")
+        c4.metric("Alpha Regularisasi (L2)", f"{hp['alpha']:.6f}")
+
+        col_l, col_r = st.columns([1.0, 1.4])
+        with col_l:
+            st.write("**Parameter Swarm PSO:**")
+            pp = pso_data["pso_params"]
+            param_df = pd.DataFrame([
+                {"Parameter": "Jumlah Partikel", "Nilai": str(pp["n_particles"])},
+                {"Parameter": "Jumlah Iterasi", "Nilai": str(pp["n_iterations"])},
+                {"Parameter": "Inertia Weight (w)", "Nilai": f"{pp['w_range'][0]} -> {pp['w_range'][1]}"},
+                {"Parameter": "Koefisien Kognitif (c1)", "Nilai": str(pp["c1"])},
+                {"Parameter": "Koefisien Sosial (c2)", "Nilai": str(pp["c2"])},
+                {"Parameter": "Global Best Val RMSE", "Nilai": f"{pso_data['hybrid_val_metrics']['rmse_overall']:.4f}"}
+            ])
+            st.dataframe(param_df, width="stretch", hide_index=True)
+        with col_r:
+            st.write("**Kurva Konvergensi PSO:**")
+            if os.path.exists(f"{res_dir}/pso_convergence.png"):
+                st.image(f"{res_dir}/pso_convergence.png", width="stretch")
+    else:
+        st.info("Unggah `pso_mlp_results.json` dan `pso_convergence.png` ke folder `result/` untuk menampilkan hasil PSO.")
+
+with tabs[4]:
+    st.subheader("Multi-Output MLP Architecture & Evaluasi Prediksi")
+    if pso_data:
+        hp = pso_data["best_hyperparams"]
+        tm = pso_data["hybrid_test_metrics"]
+        st.markdown(f"**Arsitektur Jaringan:** `Input (6 Fitur GA) -> Dense ({hp['hidden_layer_1']}, ReLU) -> Dense ({hp['hidden_layer_2']}, ReLU) -> Output (2: Y1, Y2)` | **Epochs:** `{pso_data['n_epochs_trained']}`")
+
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Test RMSE Overall", f"{tm['rmse_overall']:.4f}")
+        k2.metric("Test R² Overall", f"{tm['r2_overall']:.4f}")
+        k3.metric("Y1 Heating RMSE / R²", f"{tm['rmse_y1']:.3f} / {tm['r2_y1']:.4f}")
+        k4.metric("Y2 Cooling RMSE / R²", f"{tm['rmse_y2']:.3f} / {tm['r2_y2']:.4f}")
+
+        if os.path.exists(f"{res_dir}/mlp_training_and_pred.png"):
+            st.image(f"{res_dir}/mlp_training_and_pred.png", width="stretch")
+    else:
+        st.info("Unggah `pso_mlp_results.json` dan `mlp_training_and_pred.png` ke folder `result/` untuk menampilkan evaluasi MLP.")
+
+with tabs[5]:
+    st.subheader("Fuzzy Inference System (Mamdani / Sugeno)")
+    st.info("Modul **Fuzzy Inference System (Minggu 15)** sedang dalam tahap pengembangan sesuai jadwal milestone.")
+
+with tabs[6]:
+    st.subheader("Simulasi Prediksi Beban Energi Bangunan (GA + PSO + MLP)")
+    model_file = "models/best_ga_pso_mlp.joblib"
+    scaler_file = "models/scaler_6feat.joblib"
+
+    if os.path.exists(model_file) and os.path.exists(scaler_file):
+        mlp_model = joblib.load(model_file)
+        bundle = joblib.load(scaler_file)
+        scaler = bundle["scaler"]
+        bounds = bundle["feature_bounds"]
+
+        st.write("Masukkan parameter desain arsitektur bangunan (6 fitur terpilih hasil seleksi GA):")
+        col_a, col_b = st.columns(2)
+        with col_a:
+            x1 = st.slider("X1 — Relative Compactness", bounds["X1"]["min"], bounds["X1"]["max"], bounds["X1"]["mean"], step=0.01)
+            x2 = st.slider("X2 — Surface Area (m²)", bounds["X2"]["min"], bounds["X2"]["max"], bounds["X2"]["mean"], step=5.0)
+            x3 = st.slider("X3 — Wall Area (m²)", bounds["X3"]["min"], bounds["X3"]["max"], bounds["X3"]["mean"], step=5.0)
+        with col_b:
+            x4 = st.slider("X4 — Roof Area (m²)", bounds["X4"]["min"], bounds["X4"]["max"], bounds["X4"]["mean"], step=5.0)
+            x5 = st.slider("X5 — Overall Height (m)", bounds["X5"]["min"], bounds["X5"]["max"], bounds["X5"]["mean"], step=0.5)
+            x7 = st.slider("X7 — Glazing Area (rasio)", bounds["X7"]["min"], bounds["X7"]["max"], bounds["X7"]["mean"], step=0.05)
+
+        if st.button("Prediksi Beban Energi", type="primary"):
+            x_in = np.array([[x1, x2, x3, x4, x5, x7]])
+            x_scaled = scaler.transform(x_in)
+            pred = mlp_model.predict(x_scaled)[0]
+            y1_pred, y2_pred = float(pred[0]), float(pred[1])
+            total_load = y1_pred + y2_pred
+
+            r1, r2, r3 = st.columns(3)
+            r1.metric("Prediksi Heating Load (Y1)", f"{y1_pred:.2f} kWh/m²")
+            r2.metric("Prediksi Cooling Load (Y2)", f"{y2_pred:.2f} kWh/m²")
+            r3.metric("Total Beban Termal (Y1 + Y2)", f"{total_load:.2f} kWh/m²")
+            st.caption("Catatan: Klasifikasi status efisiensi berbasis aturan Fuzzy Logic akan diintegrasikan pada Minggu 15.")
+    else:
+        st.info("Unggah `models/best_ga_pso_mlp.joblib` dan `models/scaler_6feat.joblib` ke repository untuk mengaktifkan simulasi interaktif.")
+
+with tabs[7]:
+    st.subheader("Perbandingan Performa 4 Skenario Model Eksperimen")
+    if pso_data:
+        rows = []
+        for c in pso_data["comparison"]:
+            rows.append({
+                "Skenario Model": c["model"],
+                "Fitur": f"{c['features']} Fitur",
+                "Arsitektur MLP": c["arch"],
+                "Val RMSE": c["val"]["rmse_overall"],
+                "Test RMSE": c["test"]["rmse_overall"],
+                "Test MAE": c["test"]["mae_overall"],
+                "Test R²": c["test"]["r2_overall"],
+                "Test RMSE Y1": c["test"]["rmse_y1"],
+                "Test RMSE Y2": c["test"]["rmse_y2"]
+            })
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+        if os.path.exists(f"{res_dir}/model_comparison.png"):
+            st.image(f"{res_dir}/model_comparison.png", width="stretch")
+    else:
+        st.info("Unggah `pso_mlp_results.json` dan `model_comparison.png` ke folder `result/` untuk menampilkan tabel perbandingan.")
