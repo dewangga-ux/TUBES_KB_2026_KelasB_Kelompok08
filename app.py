@@ -53,8 +53,12 @@ with tabs[1]:
 
 with tabs[2]:
     st.subheader("Genetic Algorithm (GA) — Feature Selection")
-    if os.path.exists("results/ga_results.json"):
-        with open("results/ga_results.json", "r") as f:
+    res_dir = "results" if os.path.exists("results/ga_results.json") else "result"
+    json_path = f"{res_dir}/ga_results.json"
+    img_path = f"{res_dir}/ga_convergence.png"
+
+    if os.path.exists(json_path):
+        with open(json_path, "r") as f:
             ga = json.load(f)
 
         sel_count = len(ga["selected_features"])
@@ -74,10 +78,10 @@ with tabs[2]:
 
         with col_right:
             st.write("**Kurva Konvergensi GA:**")
-            if os.path.exists("results/ga_convergence.png"):
-                st.image("results/ga_convergence.png", width="stretch")
+            if os.path.exists(img_path):
+                st.image(img_path, width="stretch")
     else:
-        st.info("Unggah `results/ga_results.json` dan `results/ga_convergence.png` ke repository untuk menampilkan hasil GA.")
+        st.info("Unggah `ga_results.json` dan `ga_convergence.png` ke folder `result/` atau `results/` di repository.")
 
 for idx, name in enumerate([
     "PSO Hyperparameter Optimization (Minggu 14)",
