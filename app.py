@@ -1,3 +1,5 @@
+import os
+import json
 import streamlit as st
 import pandas as pd
 import seaborn as sns
@@ -49,13 +51,40 @@ with tabs[1]:
     except FileNotFoundError:
         st.warning("File `data/ENB2012_data.xlsx` belum ditemukan di repository.")
 
+with tabs[2]:
+    st.subheader("Genetic Algorithm (GA) — Feature Selection")
+    if os.path.exists("results/ga_results.json"):
+        with open("results/ga_results.json", "r") as f:
+            ga = json.load(f)
+
+        sel_count = len(ga["selected_features"])
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Fitur Terpilih", f"{sel_count} / 8 Fitur")
+        m2.metric("Baseline Val RMSE (8 Fitur)", f"{ga['baseline_val_rmse']:.4f}")
+        m3.metric("GA Val RMSE", f"{ga['ga_val_rmse']:.4f}", delta=f"{ga['ga_val_rmse'] - ga['baseline_val_rmse']:.4f}", delta_color="inverse")
+        m4.metric("GA Test RMSE", f"{ga['ga_test_rmse']:.4f}", delta=f"{ga['ga_test_rmse'] - ga['baseline_test_rmse']:.4f}", delta_color="inverse")
+
+        col_left, col_right = st.columns([1.1, 1.3])
+        with col_left:
+            st.write("**Status Seleksi Fitur:**")
+            feat_df = pd.DataFrame(ga["all_features"])
+            feat_df["Status"] = feat_df["selected"].map({True: "Terpilih ✅", False: "Dieliminasi ❌"})
+            feat_df = feat_df[["code", "name", "Status"]].rename(columns={"code": "Kode", "name": "Parameter Bangunan"})
+            st.dataframe(feat_df, width="stretch", hide_index=True)
+
+        with col_right:
+            st.write("**Kurva Konvergensi GA:**")
+            if os.path.exists("results/ga_convergence.png"):
+                st.image("results/ga_convergence.png", width="stretch")
+    else:
+        st.info("Unggah `results/ga_results.json` dan `results/ga_convergence.png` ke repository untuk menampilkan hasil GA.")
+
 for idx, name in enumerate([
-    "GA Feature Selection (Minggu 13)",
     "PSO Hyperparameter Optimization (Minggu 14)",
     "Multi-Output MLP Architecture & Curves (Minggu 14)",
     "Fuzzy Inference System (Minggu 15)",
     "Simulasi Prediksi & Keputusan Efisiensi (Minggu 14–15)",
     "Perbandingan 4 Model Eksperimen (Minggu 14)"
-], start=2):
+], start=3):
     with tabs[idx]:
         st.info(f"Modul **{name}** sedang dalam tahap pengembangan sesuai jadwal milestone.")
