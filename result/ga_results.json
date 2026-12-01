@@ -1,0 +1,125 @@
+{
+  "best_chromosome": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    0
+  ],
+  "selected_features": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X7"
+  ],
+  "selected_feature_names": [
+    "Relative Compactness",
+    "Surface Area",
+    "Wall Area",
+    "Roof Area",
+    "Overall Height",
+    "Glazing Area"
+  ],
+  "all_features": [
+    {
+      "code": "X1",
+      "name": "Relative Compactness",
+      "selected": true
+    },
+    {
+      "code": "X2",
+      "name": "Surface Area",
+      "selected": true
+    },
+    {
+      "code": "X3",
+      "name": "Wall Area",
+      "selected": true
+    },
+    {
+      "code": "X4",
+      "name": "Roof Area",
+      "selected": true
+    },
+    {
+      "code": "X5",
+      "name": "Overall Height",
+      "selected": true
+    },
+    {
+      "code": "X6",
+      "name": "Orientation",
+      "selected": false
+    },
+    {
+      "code": "X7",
+      "name": "Glazing Area",
+      "selected": true
+    },
+    {
+      "code": "X8",
+      "name": "Glazing Area Distribution",
+      "selected": false
+    }
+  ],
+  "baseline_val_rmse": 3.1711,
+  "ga_val_rmse": 2.6696,
+  "baseline_test_rmse": 2.7866,
+  "ga_test_rmse": 2.3177,
+  "history_best_cost": [
+    3.215,
+    2.9491,
+    2.841,
+    2.7652,
+    2.7652,
+    2.7652,
+    2.7652,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071,
+    2.7071
+  ],
+  "history_avg_cost": [
+    4.5854,
+    3.8534,
+    3.8901,
+    3.3789,
+    4.0749,
+    3.9022,
+    3.4718,
+    3.1483,
+    3.7707,
+    3.3893,
+    3.2345,
+    3.0873,
+    3.2186,
+    3.2727,
+    3.2266,
+    3.3026,
+    3.0885,
+    3.1927,
+    3.168,
+    3.202
+  ],
+  "ga_params": {
+    "pop_size": 16,
+    "generations": 20,
+    "crossover_rate": 0.8,
+    "mutation_rate": 0.15,
+    "alpha": 0.05
+  }
+}
