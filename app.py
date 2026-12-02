@@ -7,6 +7,12 @@ import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
 
+try:
+    from fuzzy_engine import evaluate_building_efficiency
+    HAS_FUZZY_ENGINE = True
+except ImportError:
+    HAS_FUZZY_ENGINE = False
+
 st.set_page_config(page_title="Building Energy Efficiency AI - Kelompok 8", layout="wide")
 st.title("🏢 Intelligent Building Energy Efficiency System")
 st.caption("Hybrid AI: GA + PSO + Multi-Output MLP + Fuzzy Logic | Kelompok 8 - ITK")
@@ -141,11 +147,37 @@ with tabs[4]:
         st.info("Unggah `pso_mlp_results.json` dan `mlp_training_and_pred.png` ke folder `result/` untuk menampilkan evaluasi MLP.")
 
 with tabs[5]:
-    st.subheader("Fuzzy Inference System (Mamdani / Sugeno)")
-    st.info("Modul **Fuzzy Inference System (Minggu 15)** sedang dalam tahap pengembangan sesuai jadwal milestone.")
+    st.subheader("Fuzzy Inference System (Mamdani) — Klasifikasi Efisiensi Energi")
+    fuzzy_json_path = f"{res_dir}/fuzzy_results.json"
+    if os.path.exists(fuzzy_json_path):
+        with open(fuzzy_json_path, "r") as f:
+            fz = json.load(f)
+
+        summ = fz["test_set_summary"]
+        cats = summ["category_counts"]
+        f1, f2, f3, f4 = st.columns(4)
+        f1.metric("Rata-rata Skor Efisiensi", f"{summ['mean_score']} / 100")
+        f2.metric("Sangat Efisien (Grade A)", f"{cats['Sangat Efisien']} Bangunan")
+        f3.metric("Efisien (Grade B)", f"{cats['Efisien']} Bangunan")
+        f4.metric("Cukup / Boros (Grade C & D)", f"{cats['Cukup Efisien'] + cats['Boros Energi']} Bangunan")
+
+        st.write("**Fungsi Keanggotaan Input (`Y1`, `Y2`) dan Output (`Skor Efisiensi Z`):**")
+        if os.path.exists(f"{res_dir}/fuzzy_membership.png"):
+            st.image(f"{res_dir}/fuzzy_membership.png", width="stretch")
+
+        col_rule, col_dist = st.columns([1.05, 1.35])
+        with col_rule:
+            st.write("**Basis Pengetahuan (9 Aturan Mamdani):**")
+            st.dataframe(pd.DataFrame(fz["rules_table"]), width="stretch", hide_index=True)
+        with col_dist:
+            st.write("**Distribusi Kelas & Pemetaan Skor Test Set:**")
+            if os.path.exists(f"{res_dir}/fuzzy_test_distribution.png"):
+                st.image(f"{res_dir}/fuzzy_test_distribution.png", width="stretch")
+    else:
+        st.info("Unggah `fuzzy_results.json`, `fuzzy_membership.png`, dan `fuzzy_test_distribution.png` ke folder `result/` untuk menampilkan modul Fuzzy Inference.")
 
 with tabs[6]:
-    st.subheader("Simulasi Prediksi Beban Energi Bangunan (GA + PSO + MLP)")
+    st.subheader("Simulasi Prediksi & Rekomendasi Efisiensi (GA + PSO + MLP + Fuzzy)")
     model_file = "models/best_ga_pso_mlp.joblib"
     scaler_file = "models/scaler_6feat.joblib"
 
@@ -155,7 +187,7 @@ with tabs[6]:
         scaler = bundle["scaler"]
         bounds = bundle["feature_bounds"]
 
-        st.write("Masukkan parameter desain arsitektur bangunan (6 fitur terpilih hasil seleksi GA):")
+        st.write("Atur 6 parameter arsitektur bangunan hasil seleksi fitur Genetic Algorithm:")
         col_a, col_b = st.columns(2)
         with col_a:
             x1 = st.slider("X1 — Relative Compactness", bounds["X1"]["min"], bounds["X1"]["max"], bounds["X1"]["mean"], step=0.01)
@@ -166,18 +198,38 @@ with tabs[6]:
             x5 = st.slider("X5 — Overall Height (m)", bounds["X5"]["min"], bounds["X5"]["max"], bounds["X5"]["mean"], step=0.5)
             x7 = st.slider("X7 — Glazing Area (rasio)", bounds["X7"]["min"], bounds["X7"]["max"], bounds["X7"]["mean"], step=0.05)
 
-        if st.button("Prediksi Beban Energi", type="primary"):
+        if st.button("Jalankan Prediksi & Inferensi Fuzzy", type="primary"):
             x_in = np.array([[x1, x2, x3, x4, x5, x7]])
             x_scaled = scaler.transform(x_in)
             pred = mlp_model.predict(x_scaled)[0]
             y1_pred, y2_pred = float(pred[0]), float(pred[1])
             total_load = y1_pred + y2_pred
 
-            r1, r2, r3 = st.columns(3)
-            r1.metric("Prediksi Heating Load (Y1)", f"{y1_pred:.2f} kWh/m²")
-            r2.metric("Prediksi Cooling Load (Y2)", f"{y2_pred:.2f} kWh/m²")
-            r3.metric("Total Beban Termal (Y1 + Y2)", f"{total_load:.2f} kWh/m²")
-            st.caption("Catatan: Klasifikasi status efisiensi berbasis aturan Fuzzy Logic akan diintegrasikan pada Minggu 15.")
+            if HAS_FUZZY_ENGINE:
+                fz_res = evaluate_building_efficiency(y1_pred, y2_pred)
+                r1, r2, r3, r4 = st.columns(4)
+                r1.metric("Heating Load (Y1)", f"{y1_pred:.2f} kWh/m²")
+                r2.metric("Cooling Load (Y2)", f"{y2_pred:.2f} kWh/m²")
+                r3.metric("Total Beban Termal", f"{total_load:.2f} kWh/m²")
+                r4.metric("Skor Efisiensi Fuzzy", f"{fz_res['score']} / 100")
+
+                if fz_res["score"] >= 62.0:
+                    st.success(f"**Status Efisiensi:** {fz_res['grade']} — {fz_res['recommendation']}")
+                elif fz_res["score"] >= 40.0:
+                    st.warning(f"**Status Efisiensi:** {fz_res['grade']} — {fz_res['recommendation']}")
+                else:
+                    st.error(f"**Status Efisiensi:** {fz_res['grade']} — {fz_res['recommendation']}")
+
+                with st.expander("Lihat Detail Fuzzifikasi & Aturan Aktif (Mamdani)"):
+                    st.write("**Derajat Keanggotaan Heating Load (Y1):**", fz_res["mu_y1"])
+                    st.write("**Derajat Keanggotaan Cooling Load (Y2):**", fz_res["mu_y2"])
+                    st.dataframe(pd.DataFrame(fz_res["active_rules"]), width="stretch", hide_index=True)
+            else:
+                r1, r2, r3 = st.columns(3)
+                r1.metric("Prediksi Heating Load (Y1)", f"{y1_pred:.2f} kWh/m²")
+                r2.metric("Prediksi Cooling Load (Y2)", f"{y2_pred:.2f} kWh/m²")
+                r3.metric("Total Beban Termal (Y1 + Y2)", f"{total_load:.2f} kWh/m²")
+                st.info("Unggah `fuzzy_engine.py` ke root repository untuk menampilkan skor dan klasifikasi efisiensi Fuzzy.")
     else:
         st.info("Unggah `models/best_ga_pso_mlp.joblib` dan `models/scaler_6feat.joblib` ke repository untuk mengaktifkan simulasi interaktif.")
 
