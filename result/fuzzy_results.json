@@ -1,0 +1,143 @@
+{
+  "method": "Mamdani Fuzzy Inference System (MIN-MAX-Centroid)",
+  "rules_table": [
+    {
+      "Rule": "R1",
+      "Heating Load (Y1)": "Rendah",
+      "Cooling Load (Y2)": "Rendah",
+      "Kategori Efisiensi (Z)": "Sangat Efisien"
+    },
+    {
+      "Rule": "R2",
+      "Heating Load (Y1)": "Rendah",
+      "Cooling Load (Y2)": "Sedang",
+      "Kategori Efisiensi (Z)": "Efisien"
+    },
+    {
+      "Rule": "R3",
+      "Heating Load (Y1)": "Rendah",
+      "Cooling Load (Y2)": "Tinggi",
+      "Kategori Efisiensi (Z)": "Cukup"
+    },
+    {
+      "Rule": "R4",
+      "Heating Load (Y1)": "Sedang",
+      "Cooling Load (Y2)": "Rendah",
+      "Kategori Efisiensi (Z)": "Efisien"
+    },
+    {
+      "Rule": "R5",
+      "Heating Load (Y1)": "Sedang",
+      "Cooling Load (Y2)": "Sedang",
+      "Kategori Efisiensi (Z)": "Cukup"
+    },
+    {
+      "Rule": "R6",
+      "Heating Load (Y1)": "Sedang",
+      "Cooling Load (Y2)": "Tinggi",
+      "Kategori Efisiensi (Z)": "Boros"
+    },
+    {
+      "Rule": "R7",
+      "Heating Load (Y1)": "Tinggi",
+      "Cooling Load (Y2)": "Rendah",
+      "Kategori Efisiensi (Z)": "Cukup"
+    },
+    {
+      "Rule": "R8",
+      "Heating Load (Y1)": "Tinggi",
+      "Cooling Load (Y2)": "Sedang",
+      "Kategori Efisiensi (Z)": "Boros"
+    },
+    {
+      "Rule": "R9",
+      "Heating Load (Y1)": "Tinggi",
+      "Cooling Load (Y2)": "Tinggi",
+      "Kategori Efisiensi (Z)": "Boros"
+    }
+  ],
+  "test_set_summary": {
+    "total_samples": 116,
+    "mean_score": 61.23,
+    "min_score": 15.5,
+    "max_score": 93.23,
+    "category_counts": {
+      "Sangat Efisien": 49,
+      "Efisien": 7,
+      "Cukup Efisien": 29,
+      "Boros Energi": 31
+    }
+  },
+  "sample_predictions": [
+    {
+      "sample_id": 1,
+      "pred_y1": 26.22,
+      "pred_y2": 28.3,
+      "fuzzy_score": 50.0,
+      "category": "Cukup Efisien"
+    },
+    {
+      "sample_id": 2,
+      "pred_y1": 36.42,
+      "pred_y2": 39.24,
+      "fuzzy_score": 15.5,
+      "category": "Boros Energi"
+    },
+    {
+      "sample_id": 3,
+      "pred_y1": 29.02,
+      "pred_y2": 31.69,
+      "fuzzy_score": 42.73,
+      "category": "Cukup Efisien"
+    },
+    {
+      "sample_id": 4,
+      "pred_y1": 8.59,
+      "pred_y2": 12.31,
+      "fuzzy_score": 93.23,
+      "category": "Sangat Efisien"
+    },
+    {
+      "sample_id": 5,
+      "pred_y1": 36.59,
+      "pred_y2": 37.19,
+      "fuzzy_score": 16.39,
+      "category": "Boros Energi"
+    },
+    {
+      "sample_id": 6,
+      "pred_y1": 13.91,
+      "pred_y2": 16.65,
+      "fuzzy_score": 92.78,
+      "category": "Sangat Efisien"
+    },
+    {
+      "sample_id": 7,
+      "pred_y1": 36.42,
+      "pred_y2": 39.24,
+      "fuzzy_score": 15.5,
+      "category": "Boros Energi"
+    },
+    {
+      "sample_id": 8,
+      "pred_y1": 24.09,
+      "pred_y2": 26.42,
+      "fuzzy_score": 50.0,
+      "category": "Cukup Efisien"
+    },
+    {
+      "sample_id": 9,
+      "pred_y1": 23.68,
+      "pred_y2": 26.72,
+      "fuzzy_score": 50.0,
+      "category": "Cukup Efisien"
+    },
+    {
+      "sample_id": 10,
+      "pred_y1": 14.46,
+      "pred_y2": 17.07,
+      "fuzzy_score": 89.88,
+      "category": "Sangat Efisien"
+    }
+  ]
+}
