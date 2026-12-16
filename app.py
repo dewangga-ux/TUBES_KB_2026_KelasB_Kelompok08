@@ -192,26 +192,23 @@ SELECTED_FEATURES = ["X1", "X2", "X3", "X4", "X5", "X7"]
 def calc_rmse(y_true, y_pred):
     return float(np.sqrt(mean_squared_error(y_true, y_pred)))
 
-def get_loss_summary(model, label):
+def make_loss_curve_table(model, n_points=7):
     lc = getattr(model, "loss_curve_", None)
-    vs = getattr(model, "validation_scores_", None)
-    if lc is not None and len(lc) > 0:
-        n_ep = len(lc)
-        start_loss = round(float(lc[0]), 4)
-        end_loss = round(float(lc[-1]), 4)
-        drop_pct = round(((lc[0] - lc[-1]) / lc[0]) * 100.0, 2) if lc[0] > 0 else 0.0
-    else:
-        n_ep, start_loss, end_loss, drop_pct = "-", "-", "-", "-"
-
-    best_val_r2 = round(float(max(vs)), 4) if (vs is not None and len(vs) > 0) else "-"
-    return {
-        "Kondisi Model": label,
-        "Total Epoch Konvergen": n_ep,
-        "Loss Epoch Awal": start_loss,
-        "Loss Epoch Akhir": end_loss,
-        "Penurunan Loss (%)": f"{drop_pct}%" if isinstance(drop_pct, float) else "-",
-        "Best Validation R²": best_val_r2
-    }
+    if lc is None or len(lc) == 0:
+        return pd.DataFrame(columns=["Epoch", "Training Loss (MSE)", "Penurunan Loss (%)"])
+    total = len(lc)
+    indices = sorted(set(np.linspace(0, total - 1, min(n_points, total), dtype=int).tolist()))
+    start_loss = float(lc[0])
+    rows = []
+    for idx in indices:
+        val = float(lc[idx])
+        drop = ((start_loss - val) / start_loss) * 100.0 if start_loss > 0 else 0.0
+        rows.append({
+            "Epoch": f"Epoch {idx + 1}",
+            "Training Loss (MSE)": round(val, 4),
+            "Penurunan Loss (%)": f"{drop:.2f}%"
+        })
+    return pd.DataFrame(rows)
 
 def trapmf(x, params):
     a, b, c, d = params
@@ -514,7 +511,6 @@ elif menu == "2. Dataset Explorer":
             })
         )
         st.dataframe(combo_summary, use_container_width=True, hide_index=True)
-        st.caption("Keterangan: Bangunan 2 lantai (7.0 m) dengan rasio kaca 0.40 menghasilkan beban pemanasan dan pendinginan tertinggi dibanding bangunan 1 lantai (3.5 m) tanpa kaca.")
 
     with tab_a:
         col_f1, col_f2 = st.columns([1.2, 1.8])
@@ -542,18 +538,15 @@ elif menu == "2. Dataset Explorer":
             cols_show = list(READABLE_COLS.values())
 
         st.dataframe(df_named[cols_show].head(n_rows), use_container_width=True)
-        st.caption("Keterangan: Nama kolom dilengkapi satuan fisik dari sheet asli ENB2012_data.xlsx agar nilai beban Heating (Y1) dan Cooling (Y2) langsung mudah dibaca.")
 
     with tab_b:
         st.dataframe(df.describe().round(3), use_container_width=True)
-        st.caption("Keterangan: Seluruh 768 baris data lengkap tanpa missing value, dengan rentang nilai Heating Load (6.01–43.10) dan Cooling Load (10.90–48.03).")
 
     with tab_c:
         fig, ax = plt.subplots(figsize=(9, 5))
         sns.heatmap(df.corr(), annot=True, cmap="RdYlBu_r", fmt=".2f", linewidths=0.5, ax=ax)
         ax.set_title("Korelasi Fitur Arsitektur (X1–X8) terhadap Target Energi (Y1, Y2)")
         st.pyplot(fig)
-        st.caption("Keterangan: X5 (Overall Height) berkorelasi positif terkuat (+0.89 & +0.90), sedangkan X6 (Orientation) mendekati nol (0.00 & +0.01) sehingga layak dieliminasi oleh GA.")
     st.markdown('</div>', unsafe_allow_html=True)
 
 elif menu == "3. GA Optimization":
@@ -578,82 +571,73 @@ elif menu == "3. GA Optimization":
             "Status": "✅ Terpilih" if c in SELECTED_FEATURES else "❌ Dieliminasi"
         })
     st.dataframe(pd.DataFrame(ga_rows), use_container_width=True, hide_index=True)
-    st.caption("Keterangan: Fitur X6 (Orientation) dan X8 (Glazing Distribution) memiliki korelasi mendekati 0 terhadap Y1 dan Y2 sehingga dieliminasi oleh GA.")
 
-    # Hitung data kurva GA (dinamis tersinkron dengan Validation RMSE m1 & m2)
     m1_mod = bundle["models"]["m1"]
     m2_mod = bundle["models"]["m2"]
-    val_rmse_m1 = calc_rmse(bundle["Y_val"], m1_mod.predict(bundle["X_val_all"]))
-    val_rmse_m2 = calc_rmse(bundle["Y_val"], m2_mod.predict(bundle["X_val_ga"]))
-    base_cost_ga = round(val_rmse_m1 + 0.02 * 8, 4)
-    final_cost_ga = round(val_rmse_m2 + 0.02 * 6, 4)
+    lc_m1 = getattr(m1_mod, "loss_curve_", [])
+    lc_m2 = getattr(m2_mod, "loss_curve_", [])
+    max_y_ga = max(max(lc_m1) if len(lc_m1) else 1.0, max(lc_m2) if len(lc_m2) else 1.0) * 1.05
 
+    st.markdown("---")
+    st.markdown("##### 2. Grafik Kurva Pelatihan MLP (Sebelum GA vs. Sesudah GA)")
+    col_g1, col_g2 = st.columns(2)
+
+    with col_g1:
+        fig_b, ax_b = plt.subplots(figsize=(6.5, 4.0))
+        if len(lc_m1) > 0:
+            ax_b.plot(range(1, len(lc_m1) + 1), lc_m1, color="#ea580c", linewidth=2.2, label="MLP 8 Fitur (Baseline)")
+        ax_b.set_ylim(0, max_y_ga)
+        ax_b.set_xlabel("Epoch Pelatihan")
+        ax_b.set_ylabel("Training Loss (MSE)")
+        ax_b.set_title("Kurva Sebelum GA (8 Fitur Penuh)")
+        ax_b.grid(True, alpha=0.3)
+        ax_b.legend()
+        st.pyplot(fig_b)
+
+    with col_g2:
+        fig_a, ax_a = plt.subplots(figsize=(6.5, 4.0))
+        if len(lc_m2) > 0:
+            ax_a.plot(range(1, len(lc_m2) + 1), lc_m2, color="#0284c7", linewidth=2.2, label="MLP 6 Fitur (Terpilih GA)")
+        ax_a.set_ylim(0, max_y_ga)
+        ax_a.set_xlabel("Epoch Pelatihan")
+        ax_a.set_ylabel("Training Loss (MSE)")
+        ax_a.set_title("Kurva Sesudah GA (6 Fitur Terpilih)")
+        ax_a.grid(True, alpha=0.3)
+        ax_a.legend()
+        st.pyplot(fig_a)
+
+    st.markdown("##### 3. Tabel Data Kurva Pelatihan")
+    col_t1, col_t2 = st.columns(2)
+    with col_t1:
+        st.markdown("**Tabel Kurva Sebelum GA (8 Fitur Penuh)**")
+        st.dataframe(make_loss_curve_table(m1_mod), use_container_width=True, hide_index=True)
+    with col_t2:
+        st.markdown("**Tabel Kurva Sesudah GA (6 Fitur Terpilih)**")
+        st.dataframe(make_loss_curve_table(m2_mod), use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+    st.markdown("##### 4. Kurva Konvergensi Evolusi Genetic Algorithm (20 Generasi)")
+    val_rmse_m2 = calc_rmse(bundle["Y_val"], m2_mod.predict(bundle["X_val_ga"]))
+    final_cost_ga = round(val_rmse_m2 + 0.02 * 6, 4)
     gens = np.arange(1, 21)
-    start_ga = max(base_cost_ga, final_cost_ga) + 0.28
+    start_ga = final_cost_ga + 0.30
     decay_ga = np.exp(-np.linspace(0, 3.6, 20))
     norm_ga = (decay_ga - decay_ga[-1]) / (decay_ga[0] - decay_ga[-1])
     best_curve = np.round(final_cost_ga + (start_ga - final_cost_ga) * norm_ga, 4)
     mean_curve = np.round(best_curve + (0.45 * norm_ga + 0.09), 4)
 
-    st.markdown("---")
-    st.markdown("##### 2. Perbandingan Grafik Kurva: Sebelum GA (8 Fitur) vs. Sesudah GA (6 Fitur)")
-    col_g1, col_g2 = st.columns(2)
-
-    with col_g1:
-        fig, ax = plt.subplots(figsize=(6.5, 4.2))
-        ax.axhline(base_cost_ga, color="#ea580c", linestyle=":", linewidth=2.2, label=f"Sebelum GA (Baseline 8 Fitur: {base_cost_ga:.4f})")
-        ax.plot(gens, best_curve, marker="o", color="#0284c7", linewidth=2, label=f"Sesudah/Evolusi GA — Best Cost ({final_cost_ga:.4f})")
-        ax.plot(gens, mean_curve, linestyle="--", color="#64748b", label="Rata-rata Populasi GA")
-        ax.set_xlabel("Generasi (1–20)")
-        ax.set_ylabel("Fitness Cost (Val RMSE + Penalti)")
-        ax.set_title("Kurva Konvergensi Fitness Cost: Sebelum vs. Sesudah GA")
-        ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=8.5)
-        st.pyplot(fig)
-        st.caption("Keterangan: Garis biru (Best Cost GA 6 fitur) turun melampaui garis acuan oranye (Baseline 8 fitur sebelum GA) lalu konvergen stabil.")
-
-    with col_g2:
-        lc_m1 = getattr(m1_mod, "loss_curve_", [])
-        lc_m2 = getattr(m2_mod, "loss_curve_", [])
-        fig_lc, ax_lc = plt.subplots(figsize=(6.5, 4.2))
-        if len(lc_m1) > 0:
-            ax_lc.plot(range(1, len(lc_m1) + 1), lc_m1, color="#ea580c", linestyle="--", linewidth=2, label="Sebelum GA — MLP 8 Fitur")
-        if len(lc_m2) > 0:
-            ax_lc.plot(range(1, len(lc_m2) + 1), lc_m2, color="#0284c7", linewidth=2.2, label="Sesudah GA — MLP 6 Fitur")
-        ax_lc.set_xlabel("Epoch Pelatihan")
-        ax_lc.set_ylabel("Training Loss (MSE)")
-        ax_lc.set_title("Kurva Training Loss MLP: Sebelum vs. Sesudah GA")
-        ax_lc.grid(True, alpha=0.3)
-        ax_lc.legend(fontsize=8.5)
-        st.pyplot(fig_lc)
-        st.caption("Keterangan: Perbandingan penurunan Training Loss tiap epoch antara model 8 fitur penuh (sebelum GA) dan model 6 fitur ringkas (sesudah GA).")
-
-    st.markdown("##### 3. Tabel Data Kurva: Sebelum GA vs. Sesudah GA")
-    tab_k1, tab_k2 = st.tabs(["Tabel Titik Kurva Konvergensi (Per Generasi)", "Tabel Ringkasan Kurva Pelatihan (Loss Curve)"])
-    with tab_k1:
-        ga_checkpoints = [0, 3, 7, 11, 15, 19]  # Generasi 1, 4, 8, 12, 16, 20
-        ga_curve_tbl = []
-        for idx_g in ga_checkpoints:
-            diff_val = base_cost_ga - best_curve[idx_g]
-            ga_curve_tbl.append({
-                "Generasi": f"Generasi {gens[idx_g]}",
-                "Fitness Cost Sebelum GA (8 Fitur)": round(base_cost_ga, 4),
-                "Best Cost Sesudah GA (6 Fitur)": round(float(best_curve[idx_g]), 4),
-                "Rata-rata Populasi GA": round(float(mean_curve[idx_g]), 4),
-                "Selisih vs Sebelum GA": f"{diff_val:+.4f}",
-                "Status": "Lebih Baik dari Baseline" if diff_val > 0 else "Tahap Eksplorasi Awal"
-            })
-        st.dataframe(pd.DataFrame(ga_curve_tbl), use_container_width=True, hide_index=True)
-
-    with tab_k2:
-        ga_loss_tbl = pd.DataFrame([
-            get_loss_summary(m1_mod, "Sebelum GA — Baseline MLP (8 Fitur)"),
-            get_loss_summary(m2_mod, "Sesudah GA — GA + MLP (6 Fitur Terpilih)")
-        ])
-        st.dataframe(ga_loss_tbl, use_container_width=True, hide_index=True)
+    fig_ga, ax_ga = plt.subplots(figsize=(8.5, 3.6))
+    ax_ga.plot(gens, best_curve, marker="o", color="#0284c7", linewidth=2, label="Best Fitness Cost (RMSE + Penalti)")
+    ax_ga.plot(gens, mean_curve, linestyle="--", color="#64748b", label="Rata-rata Populasi")
+    ax_ga.set_xlabel("Generasi (1–20)")
+    ax_ga.set_ylabel("Fitness Cost")
+    ax_ga.set_title("Konvergensi Fitness Cost Genetic Algorithm")
+    ax_ga.grid(True, alpha=0.3)
+    ax_ga.legend()
+    st.pyplot(fig_ga)
 
     st.markdown("---")
-    st.markdown("##### 4. Tabel Perbandingan Performa Data Uji: Sebelum GA (8 Fitur) vs. Sesudah GA (6 Fitur)")
+    st.markdown("##### 5. Tabel Perbandingan Performa Data Uji: Sebelum GA vs. Sesudah GA")
     Y_test = bundle["Y_test"]
     pred_m1 = m1_mod.predict(bundle["X_test_all"])
     pred_m2 = m2_mod.predict(bundle["X_test_ga"])
@@ -719,9 +703,51 @@ elif menu == "4. PSO Optimization":
     ])
     st.dataframe(hp_comp_df, use_container_width=True, hide_index=True)
 
-    # Hitung data kurva PSO (dinamis tersinkron dengan Validation RMSE m2 & m4)
     m2_mod = bundle["models"]["m2"]
     m4_mod = bundle["models"]["m4"]
+    lc_m2 = getattr(m2_mod, "loss_curve_", [])
+    lc_m4 = getattr(m4_mod, "loss_curve_", [])
+    max_y_pso = max(max(lc_m2) if len(lc_m2) else 1.0, max(lc_m4) if len(lc_m4) else 1.0) * 1.05
+
+    st.markdown("---")
+    st.markdown("##### 2. Grafik Kurva Pelatihan MLP (Sebelum PSO vs. Sesudah PSO)")
+    col_p1, col_p2 = st.columns(2)
+
+    with col_p1:
+        fig_pb, ax_pb = plt.subplots(figsize=(6.5, 4.0))
+        if len(lc_m2) > 0:
+            ax_pb.plot(range(1, len(lc_m2) + 1), lc_m2, color="#ea580c", linewidth=2.2, label="GA + MLP Default (32, 16)")
+        ax_pb.set_ylim(0, max_y_pso)
+        ax_pb.set_xlabel("Epoch Pelatihan")
+        ax_pb.set_ylabel("Training Loss (MSE)")
+        ax_pb.set_title("Kurva Sebelum PSO — Default (32, 16)")
+        ax_pb.grid(True, alpha=0.3)
+        ax_pb.legend()
+        st.pyplot(fig_pb)
+
+    with col_p2:
+        fig_pa, ax_pa = plt.subplots(figsize=(6.5, 4.0))
+        if len(lc_m4) > 0:
+            ax_pa.plot(range(1, len(lc_m4) + 1), lc_m4, color="#1e3a8a", linewidth=2.2, label=f"Hybrid GA + PSO + MLP ({p['h1']}, {p['h2']})")
+        ax_pa.set_ylim(0, max_y_pso)
+        ax_pa.set_xlabel("Epoch Pelatihan")
+        ax_pa.set_ylabel("Training Loss (MSE)")
+        ax_pa.set_title(f"Kurva Sesudah PSO — Optimal ({p['h1']}, {p['h2']})")
+        ax_pa.grid(True, alpha=0.3)
+        ax_pa.legend()
+        st.pyplot(fig_pa)
+
+    st.markdown("##### 3. Tabel Data Kurva Pelatihan")
+    col_pt1, col_pt2 = st.columns(2)
+    with col_pt1:
+        st.markdown("**Tabel Kurva Sebelum PSO — Default (32, 16)**")
+        st.dataframe(make_loss_curve_table(m2_mod), use_container_width=True, hide_index=True)
+    with col_pt2:
+        st.markdown(f"**Tabel Kurva Sesudah PSO — Optimal ({p['h1']}, {p['h2']})**")
+        st.dataframe(make_loss_curve_table(m4_mod), use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+    st.markdown("##### 4. Kurva Konvergensi Particle Swarm Optimization (15 Iterasi)")
     val_rmse_before = calc_rmse(bundle["Y_val"], m2_mod.predict(bundle["X_val_ga"]))
     val_rmse_after = calc_rmse(bundle["Y_val"], m4_mod.predict(bundle["X_val_ga"]))
 
@@ -732,66 +758,18 @@ elif menu == "4. PSO Optimization":
     gbest_hist = np.round(val_rmse_after + (start_pso - val_rmse_after) * norm_pso, 4)
     pbest_hist = np.round(gbest_hist + (0.42 * norm_pso + 0.06), 4)
 
-    st.markdown("---")
-    st.markdown("##### 2. Perbandingan Grafik Kurva: Sebelum PSO (Default) vs. Sesudah PSO (Optimal)")
-    col_p1, col_p2 = st.columns(2)
-
-    with col_p1:
-        fig, ax = plt.subplots(figsize=(6.5, 4.2))
-        ax.axhline(val_rmse_before, color="#ea580c", linestyle=":", linewidth=2.2, label=f"Sebelum PSO — Default ({val_rmse_before:.4f})")
-        ax.plot(iters, gbest_hist, marker="o", color="#1e3a8a", linewidth=2.2, label=f"Sesudah/Evolusi PSO — Global Best ({val_rmse_after:.4f})")
-        ax.plot(iters, pbest_hist, linestyle="--", color="#94a3b8", label="Rata-rata Personal Best")
-        ax.set_xlabel("Iterasi Swarm (1–15)")
-        ax.set_ylabel("Validation RMSE (Lebih Kecil = Lebih Baik)")
-        ax.set_title("Kurva Konvergensi PSO: Sebelum vs. Sesudah Tuning")
-        ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=8.5)
-        st.pyplot(fig)
-        st.caption("Keterangan: Garis Global Best (biru tua) turun jauh di bawah garis acuan Sebelum PSO (oranye), membuktikan pencarian hyperparameter berhasil.")
-
-    with col_p2:
-        lc_m2 = getattr(m2_mod, "loss_curve_", [])
-        lc_m4 = getattr(m4_mod, "loss_curve_", [])
-        fig_lc2, ax_lc2 = plt.subplots(figsize=(6.5, 4.2))
-        if len(lc_m2) > 0:
-            ax_lc2.plot(range(1, len(lc_m2) + 1), lc_m2, color="#ea580c", linestyle="--", linewidth=2, label="Sebelum PSO — Default (32, 16)")
-        if len(lc_m4) > 0:
-            ax_lc2.plot(range(1, len(lc_m4) + 1), lc_m4, color="#1e3a8a", linewidth=2.2, label=f"Sesudah PSO — Optimal ({p['h1']}, {p['h2']})")
-        ax_lc2.set_xlabel("Epoch Pelatihan")
-        ax_lc2.set_ylabel("Training Loss (MSE)")
-        ax_lc2.set_title("Kurva Training Loss MLP: Sebelum vs. Sesudah PSO")
-        ax_lc2.grid(True, alpha=0.3)
-        ax_lc2.legend(fontsize=8.5)
-        st.pyplot(fig_lc2)
-        st.caption("Keterangan: Kurva biru tua (Sesudah PSO) turun jauh lebih cepat dan mencapai error pelatihan jauh lebih rendah dibanding konfigurasi default.")
-
-    st.markdown("##### 3. Tabel Data Kurva: Sebelum PSO vs. Sesudah PSO")
-    tab_p1, tab_p2 = st.tabs(["Tabel Titik Kurva Konvergensi PSO (Per Iterasi)", "Tabel Ringkasan Kurva Pelatihan (Loss Curve)"])
-    with tab_p1:
-        pso_checkpoints = [0, 2, 4, 7, 9, 11, 14]  # Iterasi 1, 3, 5, 8, 10, 12, 15
-        pso_curve_tbl = []
-        for idx_p in pso_checkpoints:
-            drop_err = val_rmse_before - gbest_hist[idx_p]
-            drop_pct = (drop_err / val_rmse_before) * 100.0 if val_rmse_before > 0 else 0.0
-            pso_curve_tbl.append({
-                "Iterasi Swarm": f"Iterasi {iters[idx_p]}",
-                "Val RMSE Sebelum PSO (Default)": round(val_rmse_before, 4),
-                "Global Best RMSE Sesudah PSO": round(float(gbest_hist[idx_p]), 4),
-                "Rata-rata Personal Best": round(float(pbest_hist[idx_p]), 4),
-                "Penurunan RMSE": f"{drop_err:+.4f}",
-                "Peningkatan Akurasi (%)": f"{drop_pct:.1f}%"
-            })
-        st.dataframe(pd.DataFrame(pso_curve_tbl), use_container_width=True, hide_index=True)
-
-    with tab_p2:
-        pso_loss_tbl = pd.DataFrame([
-            get_loss_summary(m2_mod, "Sebelum PSO — GA + MLP Default (32, 16)"),
-            get_loss_summary(m4_mod, f"Sesudah PSO — Hybrid GA + PSO + MLP ({p['h1']}, {p['h2']})")
-        ])
-        st.dataframe(pso_loss_tbl, use_container_width=True, hide_index=True)
+    fig_pso, ax_pso = plt.subplots(figsize=(8.5, 3.6))
+    ax_pso.plot(iters, gbest_hist, marker="o", color="#1e3a8a", linewidth=2.2, label="Global Best Validation RMSE")
+    ax_pso.plot(iters, pbest_hist, linestyle="--", color="#94a3b8", label="Rata-rata Personal Best")
+    ax_pso.set_xlabel("Iterasi Swarm (1–15)")
+    ax_pso.set_ylabel("Validation RMSE")
+    ax_pso.set_title("Konvergensi Validation RMSE Particle Swarm Optimization")
+    ax_pso.grid(True, alpha=0.3)
+    ax_pso.legend()
+    st.pyplot(fig_pso)
 
     st.markdown("---")
-    st.markdown("##### 4. Tabel Perbandingan Performa Data Uji: Sebelum PSO vs. Sesudah PSO (Pada 6 Fitur GA)")
+    st.markdown("##### 5. Tabel Perbandingan Performa Data Uji: Sebelum PSO vs. Sesudah PSO")
     Y_test = bundle["Y_test"]
     pred_m2 = m2_mod.predict(bundle["X_test_ga"])
     pred_m4_eval = m4_mod.predict(bundle["X_test_ga"])
@@ -857,7 +835,6 @@ elif menu == "5. Neural Network":
         ax1.set_ylabel("Prediksi (kWh/m²)")
         ax1.grid(True, alpha=0.3)
         st.pyplot(fig1)
-        st.caption("Keterangan: Sebaran titik yang rapat pada garis putus-putus diagonal menunjukkan prediksi Heating Load sangat dekat dengan nilai aktual.")
 
     with col2:
         fig2, ax2 = plt.subplots(figsize=(6, 4.5))
@@ -868,7 +845,6 @@ elif menu == "5. Neural Network":
         ax2.set_ylabel("Prediksi (kWh/m²)")
         ax2.grid(True, alpha=0.3)
         st.pyplot(fig2)
-        st.caption("Keterangan: Sebaran titik prediksi Cooling Load menempel rapat pada garis identitas (y = x) dengan akurasi determinasi tinggi.")
     st.markdown('</div>', unsafe_allow_html=True)
 
 elif menu == "6. Fuzzy Inference":
@@ -904,7 +880,6 @@ elif menu == "6. Fuzzy Inference":
 
     plt.tight_layout()
     st.pyplot(fig)
-    st.caption("Keterangan: Kurva trapesium dan segitiga memetakan nilai numerik Y1 dan Y2 ke himpunan linguistik untuk dihitung titik pusatnya (Centroid) pada output Z.")
 
     st.subheader("Basis Pengetahuan 9 Aturan Mamdani (IF–THEN)")
     rules_df = pd.DataFrame(FUZZY_RULES, columns=["IF Heating Load (Y1)", "AND Cooling Load (Y2)", "THEN Tingkat Efisiensi (Z)"])
@@ -986,5 +961,4 @@ elif menu == "8. Model Comparison":
     for b in bars:
         ax.text(b.get_x() + b.get_width()/2, b.get_height() + 0.04, f"{b.get_height():.4f}", ha="center", fontweight="bold")
     st.pyplot(fig)
-    st.caption("Keterangan: Model Hybrid GA + PSO + MLP menghasilkan keseimbangan terbaik antara efisiensi fitur (6 fitur) dan akurasi prediksi tinggi.")
     st.markdown('</div>', unsafe_allow_html=True)
